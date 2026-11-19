@@ -79,7 +79,7 @@ async function authorize(request: Request, context: RouteContext) {
       return { ok: false as const, response: fail('Produit introuvable.', 404) };
     }
 
-    return { ok: true as const, admin, productId: id };
+    return { ok: true as const, admin, userId, productId: id };
   } catch {
     return { ok: false as const, response: fail('Service temporairement indisponible.', 503) };
   }
@@ -150,7 +150,7 @@ export async function GET(request: Request, context: RouteContext) {
 
   let query = auth.admin
     .from('product_variants')
-    .select('id, option_values, stock')
+    .select('id, option_values, stock, stock_version')
     .eq('product_id', auth.productId)
     .order('id', { ascending: true })
     .limit(101);
@@ -203,7 +203,7 @@ export async function POST(request: Request, context: RouteContext) {
       option_values: optionValues,
       stock: parsed.data.stock,
     })
-    .select('id, option_values, stock')
+    .select('id, option_values, stock, stock_version')
     .single();
 
   if (error || !data) {
@@ -214,4 +214,69 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   return reply({ data }, 201);
+}
+
+const stockUpdateSchema = z.object({
+  variantId: z.string().uuid(),
+  expectedVersion: z.number().int().min(0).max(2147483647),
+  stock: z.number().int().min(0).max(2147483647),
+}).strict();
+
+export async function PATCH(request: Request, context: RouteContext) {
+  const auth = await authorize(request, context);
+  if (!auth.ok) return auth.response;
+
+  const contentType = (request.headers.get('content-type') ?? '')
+    .split(';')[0].trim().toLowerCase();
+
+  if (contentType !== 'application/json') {
+    return fail('Format des donnees invalide.', 415);
+  }
+
+  let body: unknown;
+  try {
+    body = await readJson(request);
+  } catch (error) {
+    if (error instanceof Error && error.message === 'TOO_LARGE') {
+      return fail('Donnees trop volumineuses.', 413);
+    }
+    return fail('Donnees invalides.', 400);
+  }
+
+  const parsed = stockUpdateSchema.safeParse(body);
+  if (!parsed.success) return fail('Verifie le stock demande.', 400);
+
+  const { data, error } = await auth.admin.rpc('set_product_variant_stock', {
+    p_vendor_id: auth.userId,
+    p_product_id: auth.productId,
+    p_variant_id: parsed.data.variantId,
+    p_expected_version: parsed.data.expectedVersion,
+    p_new_stock: parsed.data.stock,
+  });
+
+  if (error || !Array.isArray(data)) {
+    return fail('Resultat incertain. Actualise avant de reessayer.', 503);
+  }
+
+  if (data.length === 0) {
+    return fail('La variante ou son stock a change. Actualise la liste.', 409);
+  }
+
+  const result = z.object({
+    variant_id: z.string().uuid(),
+    stock: z.number().int().min(0),
+    stock_version: z.number().int().min(0),
+  }).safeParse(data[0]);
+
+  if (data.length !== 1 || !result.success) {
+    return fail('Resultat incertain. Actualise avant de reessayer.', 503);
+  }
+
+  return reply({
+    data: {
+      id: result.data.variant_id,
+      stock: result.data.stock,
+      stockVersion: result.data.stock_version,
+    },
+  });
 }

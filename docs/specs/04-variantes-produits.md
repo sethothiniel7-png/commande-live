@@ -6,7 +6,9 @@
 - Une combinaison identique ne peut pas etre creee deux fois pour le meme produit.
 - Les variantes utilisent pour l'instant le prix du produit parent.
 - La route serveur verifie la session, la boutique active et la propriete du produit.
-- Creation et lecture sont preparees ; modification et suppression restent a construire.
+- Lecture et creation des variantes et modification du stock sont preparees ; suppression et modification des options restent a construire.
+- Toute mise a jour augmente stock_version ; une version ancienne est refusee.
+- Les parcours ne sont pas encore testes avec des produits reels.
 - Si des variantes existent, le futur parcours de commande doit utiliser leur stock,
   jamais le stock simple du produit.
 - La commande devra verifier et decrementer ce stock de maniere atomique.

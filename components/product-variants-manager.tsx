@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase-client';
+import VariantStockEditor from '@/components/variant-stock-editor';
 
 type Variant = {
   id: string;
   option_values: Record<string, unknown>;
   stock: number;
+  stock_version: number;
 };
 
 type Option = {
@@ -43,6 +45,7 @@ export default function ProductVariantsManager({ productId }: { productId: strin
   const [stock, setStock] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [refreshGeneration, setRefreshGeneration] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -68,6 +71,7 @@ export default function ProductVariantsManager({ productId }: { productId: strin
       const page = result.data as Variant[];
       setVariants((current) => append ? [...current, ...page] : page);
       setNextCursor(typeof result.nextCursor === 'string' ? result.nextCursor : null);
+      if (!append) setRefreshGeneration((current) => current + 1);
       setLoaded(true);
     } catch (err) {
       if (!append) setLoaded(false);
@@ -163,7 +167,7 @@ export default function ProductVariantsManager({ productId }: { productId: strin
           </p>
 
           <p className="rounded-lg bg-amber-500/10 p-3 text-xs leading-5 text-amber-200">
-            La modification et la suppression ne sont pas encore disponibles.
+            Le stock peut etre modifie. La suppression et la modification des options ne sont pas encore disponibles.
             Vérifie les informations avant d’enregistrer une variante.
           </p>
 
@@ -193,6 +197,25 @@ export default function ProductVariantsManager({ productId }: { productId: strin
                     {describeOptions(variant.option_values)}
                   </p>
                   <p className="mt-1 text-xs text-gray-400">Stock : {variant.stock}</p>
+                  <VariantStockEditor
+                    key={`${variant.stock_version}:${refreshGeneration}`}
+                    productId={productId}
+                    variantId={variant.id}
+                    stock={variant.stock}
+                    version={variant.stock_version}
+                    onUpdated={(updated) => {
+                      setVariants((current) => current.map((item) =>
+                        item.id === variant.id
+                          ? { ...item, stock: updated.stock, stock_version: updated.stockVersion }
+                          : item,
+                      ));
+                      setNotice('Stock mis à jour.');
+                    }}
+                    onRefresh={() => {
+                      setError('');
+                      void loadVariants(null, false);
+                    }}
+                  />
                 </li>
               ))}
             </ul>
