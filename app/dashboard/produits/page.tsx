@@ -1,471 +1,371 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
-import {
-  ArrowLeft,
-  Package,
-  Plus,
-  X,
-  Pencil,
-  Trash2,
-  Loader2,
-  AlertCircle,
-} from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { supabase } from '@/lib/supabase-client';
-import { useAuth } from '@/lib/auth-context';
-import type { Product, ProductCategory } from '@/lib/types';
-import { formatFCFA } from '@/lib/format';
-import { cn } from '@/lib/utils';
+import ProductPhotosManager from '@/components/product-photos-manager';
+import ProductVariantsManager from '@/components/product-variants-manager';
 
-const categories: { key: ProductCategory; label: string; emoji: string }[] = [
-  { key: 'vetements', label: 'Vêtements', emoji: '👗' },
-  { key: 'friperie', label: 'Friperie', emoji: '👖' },
-  { key: 'cosmetiques', label: 'Cosmétiques', emoji: '💄' },
-  { key: 'nourriture', label: 'Nourriture', emoji: '🍽️' },
-  { key: 'accessoires', label: 'Accessoires', emoji: '👜' },
-  { key: 'autre', label: 'Autre', emoji: '📦' },
-];
-
-const emojiOptions = ['👗', '👖', '👕', '👜', '👠', '💄', '💅', '💇‍♀️', '🧴', '🍽️', '🍗', '🥘', '🍰', '☕', '📦', '🎨', '⌚', '🕶️'];
-
-type FormData = {
+type Product = {
+  id: string;
   code: string;
   name: string;
-  price: string;
-  deposit: string;
-  stock: string;
-  image: string;
-  category: ProductCategory;
+  price_fcfa: number;
+  stock: number;
+  category: string;
+  is_active: boolean;
 };
 
-const emptyForm: FormData = {
+type Form = {
+  code: string;
+  name: string;
+  description: string;
+  price: string;
+  stock: string;
+  category: string;
+  condition: string;
+  perishable: boolean;
+  expiresAt: string;
+};
+
+const initialForm: Form = {
   code: '',
   name: '',
+  description: '',
   price: '',
-  deposit: '1500',
   stock: '',
-  image: '📦',
-  category: 'vetements',
+  category: 'autre',
+  condition: '',
+  perishable: false,
+  expiresAt: '',
 };
 
+const fieldClass =
+  'mt-1 w-full rounded-xl border border-white/15 bg-[#101119] px-3 py-3 text-white outline-none focus:border-rose-400';
+
 export default function ProductsPage() {
-  const router = useRouter();
-  const { user, seller, isLoading: authLoading } = useAuth();
   const [products, setProducts] = useState<Product[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState<FormData>(emptyForm);
-  const [isSaving, setIsSaving] = useState(false);
+  const [form, setForm] = useState<Form>(initialForm);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+  const [needsAuth, setNeedsAuth] = useState(false);
 
-  useEffect(() => {
-    if (!authLoading && !user) router.push('/auth');
-    if (!authLoading && user && !seller) router.push('/auth');
-  }, [authLoading, user, seller, router]);
-
-  const fetchProducts = useCallback(async () => {
-    if (!seller) return;
-    setIsLoading(true);
-    const { data } = await supabase
-      .from('products')
-      .select('*')
-      .eq('seller_id', seller.id)
-      .order('created_at', { ascending: true });
-    if (data) setProducts(data as Product[]);
-    setIsLoading(false);
-  }, [seller]);
-
-  useEffect(() => {
-    fetchProducts();
-  }, [fetchProducts]);
-
-  const openAddForm = () => {
-    setForm(emptyForm);
-    setEditingId(null);
+  const loadProducts = useCallback(async () => {
+    setLoading(true);
     setError('');
-    setShowForm(true);
-  };
-
-  const openEditForm = (product: Product) => {
-    setForm({
-      code: product.code,
-      name: product.name,
-      price: String(product.price),
-      deposit: String(product.deposit),
-      stock: String(product.stock),
-      image: product.image,
-      category: product.category,
-    });
-    setEditingId(product.id);
-    setError('');
-    setShowForm(true);
-  };
-
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSaving(true);
-    setError('');
-
-    const payload = {
-      code: form.code.toUpperCase().trim(),
-      name: form.name.trim(),
-      price: parseInt(form.price, 10) || 0,
-      deposit: parseInt(form.deposit, 10) || 0,
-      stock: parseInt(form.stock, 10) || 0,
-      image: form.image,
-      category: form.category,
-      seller_id: seller?.id,
-    };
 
     try {
-      if (editingId) {
-        const { error: err } = await supabase.from('products').update(payload).eq('id', editingId);
-        if (err) throw err;
-      } else {
-        const { error: err } = await supabase.from('products').insert(payload);
-        if (err) throw err;
+      const { data, error: sessionError } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+
+      if (sessionError || !token) {
+        setNeedsAuth(true);
+        return;
       }
-      await fetchProducts();
-      setShowForm(false);
-    } catch (err: any) {
-      setError(err.message || 'Erreur lors de la sauvegarde');
+
+      setNeedsAuth(false);
+      const response = await fetch('/api/products', {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+
+      if (response.status === 401) {
+        setNeedsAuth(true);
+        return;
+      }
+
+      if (!response.ok) throw new Error('Chargement impossible.');
+      const result = await response.json();
+      if (!Array.isArray(result.data)) throw new Error('Réponse invalide.');
+      setProducts(result.data as Product[]);
+    } catch {
+      setError('Impossible de charger les produits. Réessaie dans un instant.');
     } finally {
-      setIsSaving(false);
+      setLoading(false);
     }
-  };
+  }, []);
 
-  const handleDelete = async () => {
-    if (!deleteId) return;
-    const { error: err } = await supabase.from('products').delete().eq('id', deleteId);
-    if (!err) {
-      setProducts((prev) => prev.filter((p) => p.id !== deleteId));
+  useEffect(() => {
+    void loadProducts();
+  }, [loadProducts]);
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+
+    setSaving(true);
+    setError('');
+    setNotice('');
+
+    try {
+      const { data, error: sessionError } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+
+      if (sessionError || !token) {
+        setNeedsAuth(true);
+        setError('Reconnecte-toi avant de continuer.');
+        return;
+      }
+
+      const response = await fetch('/api/products', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          code: form.code,
+          name: form.name,
+          description: form.description || null,
+          priceFcfa: Number(form.price),
+          stock: Number(form.stock),
+          category: form.category,
+          condition: form.condition || null,
+          perishable: form.perishable,
+          expiresAt: form.perishable ? (form.expiresAt || null) : null,
+        }),
+      });
+
+      const result = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        if (response.status === 401) setNeedsAuth(true);
+        const message =
+          typeof result?.error?.message === 'string'
+            ? result.error.message
+            : 'Enregistrement impossible.';
+        throw new Error(message);
+      }
+
+      setForm(initialForm);
+      setNotice('Produit enregistré en brouillon.');
+      await loadProducts();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur de connexion.';
+      setError(
+        `${message} Vérifie la liste avant de réessayer : l’enregistrement a pu réussir.`
+      );
+    } finally {
+      setSaving(false);
     }
-    setDeleteId(null);
-  };
-
-  const categoryLabel = (cat: string) => categories.find((c) => c.key === cat)?.label || 'Autre';
-
-  if (authLoading || (!user && !authLoading)) {
-    return (
-      <div className="min-h-screen bg-[#0a0b10] text-white flex items-center justify-center">
-        <div className="w-8 h-8 rounded-full border-2 border-white/10 border-t-rose-500 animate-spin" />
-      </div>
-    );
   }
 
-  if (!seller) return null;
-
   return (
-    <div className="min-h-screen bg-[#0a0b10] text-white pb-24">
-      <header className="bg-[#12131c] border-b border-white/5 sticky top-0 z-30">
-        <div className="max-w-2xl mx-auto px-4 py-3.5 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => router.push('/dashboard')}
-              className="w-9 h-9 rounded-lg hover:bg-white/5 flex items-center justify-center text-gray-400"
-            >
-              <ArrowLeft size={18} />
-            </button>
-            <div>
-              <h1 className="text-base font-bold leading-tight">Mes articles</h1>
-              <p className="text-[11px] text-gray-400">{products.length} produits</p>
-            </div>
-          </div>
-          <button
-            onClick={openAddForm}
-            className="flex items-center gap-1.5 bg-rose-500 text-white text-sm font-semibold px-3 py-2 rounded-xl hover:bg-rose-400 transition-colors"
-          >
-            <Plus size={16} /> Ajouter
-          </button>
+    <main className="min-h-screen bg-[#0a0b10] text-white">
+      <header className="border-b border-white/10 bg-[#12131c]">
+        <div className="mx-auto max-w-5xl px-4 py-5">
+          <Link href="/dashboard" className="text-sm text-rose-300 hover:text-rose-200">
+            ← Retour au tableau de bord
+          </Link>
+          <h1 className="mt-3 text-2xl font-bold">Mes produits</h1>
+          <p className="mt-1 text-sm text-gray-400">
+            Prépare tes articles avant leur publication.
+          </p>
         </div>
       </header>
 
-      <div className="max-w-2xl mx-auto px-4 py-5 space-y-3">
-        {isLoading ? (
-          Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="bg-[#12131c] rounded-2xl p-4 flex gap-4 animate-pulse">
-              <div className="w-16 h-16 bg-white/5 rounded-xl" />
-              <div className="flex-1 space-y-2">
-                <div className="h-4 bg-white/5 rounded w-1/3" />
-                <div className="h-5 bg-white/5 rounded w-1/2" />
-              </div>
+      <div className="mx-auto grid max-w-5xl gap-6 px-4 py-6 lg:grid-cols-2">
+        <section className="rounded-2xl border border-white/10 bg-[#12131c] p-5">
+          <h2 className="text-lg font-semibold">Ajouter un produit simple</h2>
+          <p className="mt-2 text-sm leading-6 text-gray-400">
+            Le produit sera enregistré en brouillon. L’ajout de vraies photos et
+            de variantes sera disponible dans une prochaine étape.
+          </p>
+
+          {needsAuth && (
+            <p className="mt-4 rounded-xl bg-amber-500/10 p-3 text-sm text-amber-200">
+              Une connexion est nécessaire.{' '}
+              <Link href="/auth" className="underline">Se connecter</Link>
+            </p>
+          )}
+
+          {error && (
+            <p role="alert" className="mt-4 rounded-xl bg-rose-500/10 p-3 text-sm text-rose-200">
+              {error}
+            </p>
+          )}
+
+          {notice && (
+            <p role="status" className="mt-4 rounded-xl bg-emerald-500/10 p-3 text-sm text-emerald-200">
+              {notice}
+            </p>
+          )}
+
+          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+            <label className="block text-sm text-gray-300">
+              Nom du produit
+              <input
+                className={fieldClass}
+                required minLength={2} maxLength={100}
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+              />
+            </label>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block text-sm text-gray-300">
+                Code produit
+                <input
+                  className={fieldClass}
+                  required minLength={2} maxLength={12}
+                  pattern="[A-Za-z0-9-]{2,12}"
+                  value={form.code}
+                  onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
+                />
+                <span className="mt-1 block text-xs text-gray-500">
+                  Lettres, chiffres ou tirets ; unique dans ta boutique.
+                </span>
+              </label>
+
+              <label className="block text-sm text-gray-300">
+                Catégorie
+                <select
+                  className={fieldClass}
+                  value={form.category}
+                  onChange={(e) => setForm({ ...form, category: e.target.value })}
+                >
+                  <option value="autre">Autre</option>
+                  <option value="vetements">Vêtements</option>
+                  <option value="friperie">Friperie</option>
+                  <option value="cosmetiques">Cosmétiques</option>
+                  <option value="nourriture">Nourriture</option>
+                  <option value="accessoires">Accessoires</option>
+                  <option value="objets">Objets</option>
+                </select>
+              </label>
             </div>
-          ))
-        ) : products.length === 0 ? (
-          <div className="text-center py-16">
-            <Package size={32} className="text-gray-600 mx-auto mb-3" />
-            <p className="text-sm text-gray-500">Aucun article pour le moment</p>
+
+            <label className="block text-sm text-gray-300">
+              Description <span className="text-gray-500">(facultative)</span>
+              <textarea
+                className={fieldClass}
+                rows={3} maxLength={2000}
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+              />
+            </label>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block text-sm text-gray-300">
+                Prix en FCFA
+                <input
+                  className={fieldClass}
+                  type="number" inputMode="numeric" required
+                  min={1} max={2147483647} step={1}
+                  value={form.price}
+                  onChange={(e) => setForm({ ...form, price: e.target.value })}
+                />
+              </label>
+
+              <label className="block text-sm text-gray-300">
+                Stock disponible
+                <input
+                  className={fieldClass}
+                  type="number" inputMode="numeric" required
+                  min={0} max={2147483647} step={1}
+                  value={form.stock}
+                  onChange={(e) => setForm({ ...form, stock: e.target.value })}
+                />
+              </label>
+            </div>
+
+            <label className="block text-sm text-gray-300">
+              État <span className="text-gray-500">(si applicable)</span>
+              <select
+                className={fieldClass}
+                value={form.condition}
+                onChange={(e) => setForm({ ...form, condition: e.target.value })}
+              >
+                <option value="">Non applicable</option>
+                <option value="neuf">Neuf</option>
+                <option value="occasion">Occasion</option>
+                <option value="reconditionne">Reconditionné</option>
+              </select>
+            </label>
+
+            <label className="flex items-center gap-3 text-sm text-gray-300">
+              <input
+                type="checkbox"
+                checked={form.perishable}
+                onChange={(e) => setForm({ ...form, perishable: e.target.checked })}
+              />
+              Ce produit est périssable
+            </label>
+
+            {form.perishable && (
+              <label className="block text-sm text-gray-300">
+                Date de péremption <span className="text-gray-500">(facultative)</span>
+                <input
+                  className={fieldClass}
+                  type="date"
+                  value={form.expiresAt}
+                  onChange={(e) => setForm({ ...form, expiresAt: e.target.value })}
+                />
+              </label>
+            )}
+
             <button
-              onClick={openAddForm}
-              className="mt-4 text-sm text-rose-400 font-medium hover:text-rose-300"
+              type="submit"
+              disabled={saving || needsAuth}
+              className="w-full rounded-xl bg-rose-500 px-4 py-3 font-semibold hover:bg-rose-400 disabled:opacity-50"
             >
-              Ajouter mon premier article
+              {saving ? 'Enregistrement…' : 'Enregistrer le brouillon'}
+            </button>
+          </form>
+        </section>
+
+        <section className="rounded-2xl border border-white/10 bg-[#12131c] p-5">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold">Tes produits</h2>
+            <button
+              type="button"
+              onClick={() => void loadProducts()}
+              className="text-sm text-rose-300 hover:text-rose-200"
+            >
+              Actualiser
             </button>
           </div>
-        ) : (
-          products.map((product) => (
-            <div
-              key={product.id}
-              className="bg-[#12131c] border border-white/5 rounded-2xl p-4 flex items-center gap-3"
-            >
-              <div className="w-16 h-16 bg-[#1a1b26] rounded-xl flex items-center justify-center text-3xl shrink-0">
-                {product.image}
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="bg-rose-500/15 text-rose-400 text-[10px] font-bold px-2 py-0.5 rounded">
-                    {product.code}
-                  </span>
-                  <span className="text-[10px] text-gray-500">{categoryLabel(product.category)}</span>
-                  {product.stock === 0 && (
-                    <span className="text-[10px] font-bold text-rose-400 bg-rose-500/10 px-1.5 py-0.5 rounded">
-                      Rupture
+
+          <p className="mt-2 text-sm text-gray-400">
+            Les 100 produits les plus récents sont affichés. La modification et
+            la suppression seront ajoutées ensuite.
+          </p>
+
+          {loading ? (
+            <p className="mt-6 text-sm text-gray-400">Chargement…</p>
+          ) : products.length === 0 ? (
+            <p className="mt-6 text-sm text-gray-400">
+              Aucun produit affiché pour le moment.
+            </p>
+          ) : (
+            <ul className="mt-5 space-y-3">
+              {products.map((product) => (
+                <li key={product.id} className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="font-semibold">{product.name}</p>
+                      <p className="mt-1 text-xs text-gray-400">
+                        Code : {product.code} · {product.category}
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-white/10 px-2 py-1 text-xs text-gray-300">
+                      {product.is_active ? 'Actif' : 'Brouillon / inactif'}
                     </span>
-                  )}
-                </div>
-                <p className="text-sm font-semibold truncate">{product.name}</p>
-                <div className="flex items-center gap-3 mt-0.5">
-                  <span className="text-sm font-bold">{formatFCFA(product.price)}</span>
-                  <span
-                    className={cn(
-                      'text-[11px]',
-                      product.stock > 2 ? 'text-emerald-400' : product.stock > 0 ? 'text-amber-400' : 'text-rose-400',
-                    )}
-                  >
-                    Stock: {product.stock}
-                  </span>
-                  <span className="text-[11px] text-gray-500">Acompte {formatFCFA(product.deposit)}</span>
-                </div>
-              </div>
-              <div className="flex gap-1.5 shrink-0">
-                <button
-                  onClick={() => openEditForm(product)}
-                  className="w-9 h-9 rounded-lg bg-white/5 hover:bg-white/10 flex items-center justify-center text-gray-400 transition-colors"
-                >
-                  <Pencil size={15} />
-                </button>
-                <button
-                  onClick={() => setDeleteId(product.id)}
-                  className="w-9 h-9 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 flex items-center justify-center text-rose-400 transition-colors"
-                >
-                  <Trash2 size={15} />
-                </button>
-              </div>
-            </div>
-          ))
-        )}
+                  </div>
+                  <p className="mt-3 text-sm text-gray-300">
+                    {new Intl.NumberFormat('fr-FR').format(product.price_fcfa)} FCFA
+                    {' · '}Stock simple, utilisé sans variantes : {product.stock}
+                  </p>
+                  <ProductPhotosManager productId={product.id} productName={product.name} />
+                  <ProductVariantsManager productId={product.id} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
-
-      {/* Add/Edit Form Modal */}
-      {showForm && (
-        <div
-          className="fixed inset-0 bg-black/80 z-50 flex items-end sm:items-center justify-center"
-          onClick={() => !isSaving && setShowForm(false)}
-        >
-          <div
-            className="bg-[#1a1b26] w-full max-w-md rounded-t-3xl sm:rounded-3xl border border-white/10 max-h-[92vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between p-5 border-b border-white/5 sticky top-0 bg-[#1a1b26] z-10">
-              <h2 className="text-lg font-bold">{editingId ? 'Modifier l\'article' : 'Nouvel article'}</h2>
-              <button
-                onClick={() => !isSaving && setShowForm(false)}
-                className="w-8 h-8 rounded-lg hover:bg-white/5 flex items-center justify-center text-gray-400"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleSave} className="p-5 space-y-4">
-              {error && (
-                <div className="flex items-start gap-2 bg-rose-500/10 border border-rose-500/20 rounded-xl p-3">
-                  <AlertCircle size={16} className="text-rose-400 shrink-0 mt-0.5" />
-                  <p className="text-xs text-rose-300">{error}</p>
-                </div>
-              )}
-
-              <div>
-                <label className="text-sm font-medium text-gray-300 mb-2 block">Catégorie</label>
-                <div className="grid grid-cols-3 gap-2">
-                  {categories.map((cat) => (
-                    <button
-                      key={cat.key}
-                      type="button"
-                      onClick={() => setForm((f) => ({ ...f, category: cat.key, image: cat.emoji }))}
-                      className={cn(
-                        'py-2.5 rounded-xl border text-xs font-medium transition-all flex flex-col items-center gap-1',
-                        form.category === cat.key
-                          ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
-                          : 'bg-white/[0.02] border-white/5 text-gray-400 hover:bg-white/5',
-                      )}
-                    >
-                      <span className="text-lg">{cat.emoji}</span>
-                      {cat.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="text-sm font-medium text-gray-300 mb-1.5 block">Code</label>
-                  <input
-                    type="text"
-                    required
-                    maxLength={4}
-                    value={form.code}
-                    onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
-                    className="w-full bg-[#0f1015] border border-white/10 rounded-xl px-3 py-3 text-white focus:outline-none focus:border-rose-400/50 transition-colors uppercase"
-                    placeholder="A1"
-                  />
-                </div>
-                <div className="col-span-2">
-                  <label className="text-sm font-medium text-gray-300 mb-1.5 block">Nom du produit</label>
-                  <input
-                    type="text"
-                    required
-                    value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
-                    className="w-full bg-[#0f1015] border border-white/10 rounded-xl px-3 py-3 text-white focus:outline-none focus:border-rose-400/50 transition-colors"
-                    placeholder="Robe Rouge Silk"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-sm font-medium text-gray-300 mb-1.5 block">Prix (FCFA)</label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    required
-                    value={form.price}
-                    onChange={(e) => setForm({ ...form, price: e.target.value.replace(/\D/g, '') })}
-                    className="w-full bg-[#0f1015] border border-white/10 rounded-xl px-3 py-3 text-white focus:outline-none focus:border-rose-400/50 transition-colors"
-                    placeholder="10000"
-                  />
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-300 mb-1.5 block">Acompte (FCFA)</label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    required
-                    value={form.deposit}
-                    onChange={(e) => setForm({ ...form, deposit: e.target.value.replace(/\D/g, '') })}
-                    className="w-full bg-[#0f1015] border border-white/10 rounded-xl px-3 py-3 text-white focus:outline-none focus:border-rose-400/50 transition-colors"
-                    placeholder="1500"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-sm font-medium text-gray-300 mb-1.5 block">Stock disponible</label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  required
-                  value={form.stock}
-                  onChange={(e) => setForm({ ...form, stock: e.target.value.replace(/\D/g, '') })}
-                  className="w-full bg-[#0f1015] border border-white/10 rounded-xl px-3 py-3 text-white focus:outline-none focus:border-rose-400/50 transition-colors"
-                  placeholder="5"
-                />
-              </div>
-
-              <div>
-                <label className="text-sm font-medium text-gray-300 mb-2 block">Icône</label>
-                <div className="flex flex-wrap gap-1.5">
-                  {emojiOptions.map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      onClick={() => setForm({ ...form, image: emoji })}
-                      className={cn(
-                        'w-10 h-10 rounded-xl flex items-center justify-center text-xl transition-all',
-                        form.image === emoji
-                          ? 'bg-rose-500/15 border-2 border-rose-500/40'
-                          : 'bg-white/[0.02] border border-white/5 hover:bg-white/5',
-                      )}
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => !isSaving && setShowForm(false)}
-                  disabled={isSaving}
-                  className="flex-1 py-3.5 rounded-xl font-bold bg-white/5 text-gray-300 hover:bg-white/10 transition-colors disabled:opacity-50"
-                >
-                  Annuler
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="flex-1 py-3.5 rounded-xl font-bold bg-rose-500 text-white disabled:opacity-50 hover:bg-rose-400 transition-colors flex items-center justify-center gap-2"
-                >
-                  {isSaving ? (
-                    <>
-                      <Loader2 size={18} className="animate-spin" /> Sauvegarde...
-                    </>
-                  ) : editingId ? (
-                    'Modifier'
-                  ) : (
-                    'Ajouter'
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {deleteId && (
-        <div
-          className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-6"
-          onClick={() => setDeleteId(null)}
-        >
-          <div
-            className="bg-[#1a1b26] w-full max-w-sm rounded-3xl border border-white/10 p-6 text-center"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="w-14 h-14 rounded-full bg-rose-500/10 flex items-center justify-center mx-auto mb-4">
-              <Trash2 size={24} className="text-rose-400" />
-            </div>
-            <h2 className="text-lg font-bold mb-1">Supprimer cet article ?</h2>
-            <p className="text-sm text-gray-400 mb-5">Cette action est irréversible.</p>
-            <div className="flex gap-3">
-              <button
-                onClick={() => setDeleteId(null)}
-                className="flex-1 py-3 rounded-xl font-bold bg-white/5 text-gray-300 hover:bg-white/10 transition-colors"
-              >
-                Annuler
-              </button>
-              <button
-                onClick={handleDelete}
-                className="flex-1 py-3 rounded-xl font-bold bg-rose-500 text-white hover:bg-rose-400 transition-colors"
-              >
-                Supprimer
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {!showForm && products.length > 0 && (
-        <button
-          onClick={openAddForm}
-          className="fixed bottom-6 right-6 w-14 h-14 rounded-full bg-rose-500 text-white shadow-lg shadow-rose-500/30 flex items-center justify-center hover:bg-rose-400 transition-all active:scale-95 sm:hidden"
-        >
-          <Plus size={24} />
-        </button>
-      )}
-    </div>
+    </main>
   );
 }
