@@ -37,8 +37,9 @@ export default function ProductPhotosManager({
 
   const endpoint = `/api/products/${encodeURIComponent(productId)}/photos`;
 
+  // Aucun setState avant le premier await (fonction lancee par un effet) :
+  // l'etat "chargement" est mis par l'action qui demande le chargement.
   const loadPhotos = useCallback(async () => {
-    setLoading(true);
     try {
       const token = await getToken();
       const response = await fetch(endpoint, {
@@ -64,6 +65,8 @@ export default function ProductPhotosManager({
   useEffect(() => {
     if (!open) return;
 
+    // Faux positif : loadPhotos ne modifie l'etat qu'apres un await.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadPhotos();
     const timer = window.setInterval(() => void loadPhotos(), 240_000);
     return () => window.clearInterval(timer);
@@ -123,6 +126,7 @@ export default function ProductPhotosManager({
     } finally {
       setFiles([]);
       if (inputRef.current) inputRef.current.value = '';
+      setLoading(true);
       await loadPhotos();
       setUploading(false);
     }
@@ -136,6 +140,7 @@ export default function ProductPhotosManager({
         onClick={() => {
           setError('');
           setNotice('');
+          if (!open) setLoading(true);
           setOpen(!open);
         }}
         className="text-sm font-medium text-rose-300 hover:text-rose-200 disabled:opacity-50"
@@ -211,6 +216,7 @@ export default function ProductPhotosManager({
               disabled={uploading}
               onClick={() => {
                 setError('');
+                setLoading(true);
                 void loadPhotos();
               }}
               className="px-2 py-2 text-sm text-gray-300 underline disabled:opacity-50"

@@ -52,9 +52,8 @@ export default function ProductVariantsManager({ productId }: { productId: strin
 
   const endpoint = `/api/products/${encodeURIComponent(productId)}/variants`;
 
-  const loadVariants = useCallback(async (after: string | null, append: boolean) => {
-    setLoading(true);
-
+  // Aucun setState avant le premier await : lancee par un effet a l'ouverture.
+  const fetchVariants = useCallback(async (after: string | null, append: boolean) => {
     try {
       const token = await getToken();
       const url = after ? `${endpoint}?after=${encodeURIComponent(after)}` : endpoint;
@@ -81,9 +80,17 @@ export default function ProductVariantsManager({ productId }: { productId: strin
     }
   }, [endpoint]);
 
+  // Chargement demande par une action (boutons, apres enregistrement).
+  async function loadVariants(after: string | null, append: boolean) {
+    setLoading(true);
+    await fetchVariants(after, append);
+  }
+
   useEffect(() => {
-    if (open) void loadVariants(null, false);
-  }, [open, loadVariants]);
+    // Faux positif : fetchVariants ne modifie l'etat qu'apres un await.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (open) void fetchVariants(null, false);
+  }, [open, fetchVariants]);
 
   function updateOption(index: number, field: keyof Option, value: string) {
     setOptions((current) =>
@@ -152,6 +159,7 @@ export default function ProductVariantsManager({ productId }: { productId: strin
         onClick={() => {
           setError('');
           setNotice('');
+          if (!open) setLoading(true);
           setOpen(!open);
         }}
         className="text-sm font-medium text-rose-300 hover:text-rose-200 disabled:opacity-50"

@@ -52,10 +52,9 @@ export default function ProductsPage() {
   const [notice, setNotice] = useState('');
   const [needsAuth, setNeedsAuth] = useState(false);
 
-  const loadProducts = useCallback(async () => {
-    setLoading(true);
-    setError('');
-
+  // Aucun setState avant le premier await : cette fonction est lancee
+  // par un effet au montage (l'etat initial est deja "chargement").
+  const fetchProducts = useCallback(async () => {
     try {
       const { data, error: sessionError } = await supabase.auth.getSession();
       const token = data.session?.access_token;
@@ -87,9 +86,18 @@ export default function ProductsPage() {
     }
   }, []);
 
+  // Rechargement demande par la vendeuse (bouton, apres creation).
+  async function reloadProducts() {
+    setLoading(true);
+    setError('');
+    await fetchProducts();
+  }
+
   useEffect(() => {
-    void loadProducts();
-  }, [loadProducts]);
+    // Faux positif : fetchProducts ne modifie l'etat qu'apres un await.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void fetchProducts();
+  }, [fetchProducts]);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -141,7 +149,7 @@ export default function ProductsPage() {
 
       setForm(initialForm);
       setNotice('Produit enregistré en brouillon.');
-      await loadProducts();
+      await reloadProducts();
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Erreur de connexion.';
       setError(
@@ -321,7 +329,7 @@ export default function ProductsPage() {
             <h2 className="text-lg font-semibold">Tes produits</h2>
             <button
               type="button"
-              onClick={() => void loadProducts()}
+              onClick={() => void reloadProducts()}
               className="text-sm text-rose-300 hover:text-rose-200"
             >
               Actualiser

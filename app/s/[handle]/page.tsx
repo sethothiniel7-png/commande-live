@@ -118,10 +118,10 @@ export default function PublicShopPage() {
   const [error, setError] = useState<'not-found' | 'unavailable' | ''>('');
   const [notice, setNotice] = useState('');
 
+  // Aucun setState avant le premier await : la fonction est lancee par un
+  // effet. L'etat "chargement" est mis par les boutons de pagination ; le
+  // rafraichissement automatique (liens photo) se fait sans tout masquer.
   const loadShop = useCallback(async (signal: AbortSignal) => {
-    setLoading(true);
-    setError('');
-
     try {
       const suffix = cursor ? `?after=${encodeURIComponent(cursor)}` : '';
       const response = await fetch(`/api/shop/${encodeURIComponent(handle)}${suffix}`, {
@@ -142,6 +142,7 @@ export default function PublicShopPage() {
       }
 
       setData(result as ShopPage);
+      setError('');
     } catch {
       if (!signal.aborted) {
         setData(null);
@@ -154,6 +155,8 @@ export default function PublicShopPage() {
 
   useEffect(() => {
     const controller = new AbortController();
+    // Faux positif : loadShop ne modifie l'etat qu'apres un await.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadShop(controller.signal);
 
     const timer = window.setInterval(() => {
