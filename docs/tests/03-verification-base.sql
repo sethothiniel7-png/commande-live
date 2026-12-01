@@ -159,6 +159,30 @@ from (values
             where table_schema = 'public' and table_name = 'products'
               and column_name = 'published_at')),
 
+  -- ===== 20261201120000_create_order.sql =====
+  (100, '1201', 'orders.delivery_otp facultatif (ancien OTP abandonne)',
+    (select is_nullable = 'YES' from information_schema.columns
+     where table_schema = 'public' and table_name = 'orders' and column_name = 'delivery_otp')),
+
+  (101, '1201', 'Colonnes order_items.variant_id et variant_options',
+    (select count(*) = 2 from information_schema.columns
+     where table_schema = 'public' and table_name = 'order_items'
+       and column_name in ('variant_id', 'variant_options'))),
+
+  (102, '1201', 'Fonction create_order en SECURITY DEFINER',
+    (select p.prosecdef from pg_proc p
+     where p.oid = to_regprocedure('public.create_order(uuid,text,text,text,text,integer,jsonb)'))),
+
+  (103, '1201', 'create_order : seul le serveur peut l executer',
+    has_function_privilege('service_role', to_regprocedure('public.create_order(uuid,text,text,text,text,integer,jsonb)'), 'EXECUTE')
+    and not has_function_privilege('anon', to_regprocedure('public.create_order(uuid,text,text,text,text,integer,jsonb)'), 'EXECUTE')
+    and not has_function_privilege('authenticated', to_regprocedure('public.create_order(uuid,text,text,text,text,integer,jsonb)'), 'EXECUTE')),
+
+  (104, '1201', 'Le serveur peut lire orders, order_items et order_events',
+    has_table_privilege('service_role', to_regclass('public.orders'), 'SELECT')
+    and has_table_privilege('service_role', to_regclass('public.order_items'), 'SELECT')
+    and has_table_privilege('service_role', to_regclass('public.order_events'), 'SELECT')),
+
   -- ===== scripts/create-product-photo-bucket.cjs =====
   (90, 'storage', 'Bucket product-photos existe et est prive',
     exists (select 1 from storage.buckets
