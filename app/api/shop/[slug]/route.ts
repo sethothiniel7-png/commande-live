@@ -1,6 +1,6 @@
-import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
+import { createAdminClient } from '@/lib/server/auth';
+import { reply } from '@/lib/server/http';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -30,13 +30,6 @@ const imageSchema = z.object({
   sort_order: z.number().int().min(0),
 });
 
-function reply(body: unknown, status = 200) {
-  return NextResponse.json(body, {
-    status,
-    headers: { 'Cache-Control': 'no-store' },
-  });
-}
-
 function validPhotoPath(path: string, vendorId: string, productId: string) {
   const parts = path.split('/');
   if (
@@ -63,16 +56,11 @@ export async function GET(request: Request, context: RouteContext) {
     return reply({ error: 'Position de lecture invalide.' }, 400);
   }
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const secret = process.env.SUPABASE_SECRET_KEY;
-  if (!url || !secret || !secret.startsWith('sb_secret_')) {
-    return reply({ error: 'Boutique temporairement indisponible.' }, 503);
-  }
-
   try {
-    const admin = createClient(url, secret, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
+    const admin = createAdminClient();
+    if (!admin) {
+      return reply({ error: 'Boutique temporairement indisponible.' }, 503);
+    }
 
     const { data: vendorData, error: vendorError } = await admin
       .from('vendors')

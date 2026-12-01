@@ -1,88 +1,26 @@
-import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
+import { authorizeVendorProduct } from '@/lib/server/auth';
+import {
+  fail,
+  failWith,
+  isBodyTooLarge,
+  readJsonBody,
+  reply,
+  requestContentType,
+} from '@/lib/server/http';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+const maxBodyBytes = 8192;
+
 type RouteContext = { params: Promise<{ id: string }> };
-
-function reply(body: unknown, status = 200) {
-  return NextResponse.json(body, {
-    status,
-    headers: { 'Cache-Control': 'no-store' },
-  });
-}
-
-function fail(message: string, status: number) {
-  return reply({ error: { message } }, status);
-}
 
 async function authorize(request: Request, context: RouteContext) {
   const { id } = await context.params;
-  if (!z.string().uuid().safeParse(id).success) {
-    return { ok: false as const, response: fail('Produit invalide.', 400) };
-  }
-
-  const match = /^Bearer ([^\s]+)$/i.exec(
-    request.headers.get('authorization') ?? '',
-  );
-  if (!match) {
-    return { ok: false as const, response: fail('Connexion requise.', 401) };
-  }
-
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const publicKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const secret = process.env.SUPABASE_SECRET_KEY;
-
-  if (!url || !publicKey || !secret || !secret.startsWith('sb_secret_')) {
-    return { ok: false as const, response: fail('Configuration serveur incomplete.', 503) };
-  }
-
-  try {
-    const options = { auth: { persistSession: false, autoRefreshToken: false } };
-    const verifier = createClient(url, publicKey, options);
-    const { data: session, error: sessionError } = await verifier.auth.getUser(match[1]);
-
-    if (sessionError || !session.user) {
-      return { ok: false as const, response: fail('Session invalide ou expiree.', 401) };
-    }
-
-    const admin = createClient(url, secret, options);
-    const userId = session.user.id;
-
-    const { data: vendor, error: vendorError } = await admin
-      .from('vendors')
-      .select('id')
-      .eq('id', userId)
-      .eq('is_active', true)
-      .maybeSingle();
-
-    if (vendorError) {
-      return { ok: false as const, response: fail('Verification de la boutique impossible.', 503) };
-    }
-    if (!vendor) {
-      return { ok: false as const, response: fail('Une boutique active est necessaire.', 403) };
-    }
-
-    const { data: product, error: productError } = await admin
-      .from('products')
-      .select('id')
-      .eq('id', id)
-      .eq('vendor_id', userId)
-      .maybeSingle();
-
-    if (productError) {
-      return { ok: false as const, response: fail('Verification du produit impossible.', 503) };
-    }
-    if (!product) {
-      return { ok: false as const, response: fail('Produit introuvable.', 404) };
-    }
-
-    return { ok: true as const, admin, userId, productId: id };
-  } catch {
-    return { ok: false as const, response: fail('Service temporairement indisponible.', 503) };
-  }
+  const auth = await authorizeVendorProduct(request, id);
+  if (auth.ok) return auth;
+  return { ok: false as const, response: failWith(auth.failure) };
 }
 
 const optionText = z.string()
@@ -115,30 +53,6 @@ const variantSchema = z.object({
   }
 });
 
-async function readJson(request: Request): Promise<unknown> {
-  if (!request.body) throw new Error('EMPTY');
-
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-
-    size += value.byteLength;
-    if (size > 8192) {
-      try { await reader.cancel(); } catch { /* Rien a afficher. */ }
-      throw new Error('TOO_LARGE');
-    }
-    chunks.push(value);
-  }
-
-  const bytes = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)));
-  const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  return JSON.parse(text) as unknown;
-}
-
 export async function GET(request: Request, context: RouteContext) {
   const auth = await authorize(request, context);
   if (!auth.ok) return auth.response;
@@ -170,8 +84,7 @@ export async function POST(request: Request, context: RouteContext) {
   const auth = await authorize(request, context);
   if (!auth.ok) return auth.response;
 
-  const contentType = (request.headers.get('content-type') ?? '')
-    .split(';')[0].trim().toLowerCase();
+  const contentType = requestContentType(request);
 
   if (contentType !== 'application/json') {
     return fail('Format des donnees invalide.', 415);
@@ -179,9 +92,9 @@ export async function POST(request: Request, context: RouteContext) {
 
   let body: unknown;
   try {
-    body = await readJson(request);
+    body = await readJsonBody(request, maxBodyBytes);
   } catch (error) {
-    if (error instanceof Error && error.message === 'TOO_LARGE') {
+    if (isBodyTooLarge(error)) {
       return fail('Donnees trop volumineuses.', 413);
     }
     return fail('Donnees invalides.', 400);
@@ -226,8 +139,7 @@ export async function PATCH(request: Request, context: RouteContext) {
   const auth = await authorize(request, context);
   if (!auth.ok) return auth.response;
 
-  const contentType = (request.headers.get('content-type') ?? '')
-    .split(';')[0].trim().toLowerCase();
+  const contentType = requestContentType(request);
 
   if (contentType !== 'application/json') {
     return fail('Format des donnees invalide.', 415);
@@ -235,9 +147,9 @@ export async function PATCH(request: Request, context: RouteContext) {
 
   let body: unknown;
   try {
-    body = await readJson(request);
+    body = await readJsonBody(request, maxBodyBytes);
   } catch (error) {
-    if (error instanceof Error && error.message === 'TOO_LARGE') {
+    if (isBodyTooLarge(error)) {
       return fail('Donnees trop volumineuses.', 413);
     }
     return fail('Donnees invalides.', 400);

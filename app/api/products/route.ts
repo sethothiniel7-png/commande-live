@@ -1,6 +1,13 @@
-import { NextResponse } from 'next/server';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
+import { authenticateUser } from '@/lib/server/auth';
+import {
+  fail,
+  failWith,
+  isBodyTooLarge,
+  readJsonBody,
+  reply,
+  requestContentType,
+} from '@/lib/server/http';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -29,112 +36,33 @@ const productSchema = z.object({
   expiresAt: dateSchema.nullable().optional(),
 }).strict();
 
-type AuthResult =
-  | { ok: true; userId: string; admin: SupabaseClient }
-  | { ok: false; response: NextResponse };
-
-function reply(body: unknown, status: number) {
-  return NextResponse.json(body, {
-    status,
-    headers: { 'Cache-Control': 'no-store' },
-  });
-}
-
-function fail(code: string, message: string, status: number) {
-  return reply({ error: { code, message } }, status);
-}
-
-async function authenticate(request: Request): Promise<AuthResult> {
-  const match = /^Bearer ([^\s]+)$/i.exec(
-    request.headers.get('authorization') ?? '',
-  );
-
-  if (!match) {
-    return { ok: false, response: fail('UNAUTHENTICATED', 'Connexion requise.', 401) };
-  }
-
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const publicKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const secret = process.env.SUPABASE_SECRET_KEY;
-
-  if (!url || !publicKey || !secret || !secret.startsWith('sb_secret_') || secret === publicKey) {
-    return { ok: false, response: fail('CONFIGURATION', 'Configuration serveur incomplete.', 503) };
-  }
-
-  try {
-    const verifier = createClient(url, publicKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const { data, error } = await verifier.auth.getUser(match[1]);
-
-    if (error || !data.user) {
-      return { ok: false, response: fail('UNAUTHENTICATED', 'Session invalide ou expiree.', 401) };
-    }
-
-    const admin = createClient(url, secret, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-
-    return { ok: true, userId: data.user.id, admin };
-  } catch {
-    return { ok: false, response: fail('UNAVAILABLE', 'Service temporairement indisponible.', 503) };
-  }
-}
-
-async function readBody(request: Request): Promise<unknown> {
-  if (!request.body) throw new Error('INVALID_BODY');
-
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-
-    total += value.byteLength;
-    if (total > maxBodyBytes) {
-      await reader.cancel();
-      throw new Error('BODY_TOO_LARGE');
-    }
-
-    chunks.push(value);
-  }
-
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-
-  const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  const body: unknown = JSON.parse(text);
-  return body;
+async function authenticate(request: Request) {
+  const auth = await authenticateUser(request);
+  if (auth.ok) return auth;
+  return { ok: false as const, response: failWith(auth.failure) };
 }
 
 export async function POST(request: Request) {
   const auth = await authenticate(request);
   if (!auth.ok) return auth.response;
 
-  const contentType = request.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
-  if (contentType !== 'application/json') {
-    return fail('INVALID_CONTENT_TYPE', 'Le format des donnees est invalide.', 415);
+  if (requestContentType(request) !== 'application/json') {
+    return fail('Le format des donnees est invalide.', 415, 'INVALID_CONTENT_TYPE');
   }
 
   let body: unknown;
   try {
-    body = await readBody(request);
+    body = await readJsonBody(request, maxBodyBytes);
   } catch (error) {
-    if (error instanceof Error && error.message === 'BODY_TOO_LARGE') {
-      return fail('BODY_TOO_LARGE', 'Les donnees sont trop volumineuses.', 413);
+    if (isBodyTooLarge(error)) {
+      return fail('Les donnees sont trop volumineuses.', 413, 'BODY_TOO_LARGE');
     }
-    return fail('INVALID_BODY', 'Les donnees sont invalides.', 400);
+    return fail('Les donnees sont invalides.', 400, 'INVALID_BODY');
   }
 
   const parsed = productSchema.safeParse(body);
   if (!parsed.success) {
-    return fail('VALIDATION_ERROR', 'Verifiez les informations du produit.', 400);
+    return fail('Verifiez les informations du produit.', 400, 'VALIDATION_ERROR');
   }
 
   const { data: vendor, error: vendorError } = await auth.admin
@@ -144,7 +72,7 @@ export async function POST(request: Request) {
     .maybeSingle();
 
   if (vendorError) {
-    return fail('INTERNAL', 'Impossible de verifier la boutique.', 500);
+    return fail('Impossible de verifier la boutique.', 500, 'INTERNAL');
   }
 
   const vendorResult = z.object({
@@ -153,7 +81,7 @@ export async function POST(request: Request) {
   }).safeParse(vendor);
 
   if (!vendorResult.success || !vendorResult.data.is_active) {
-    return fail('VENDOR_REQUIRED', 'Une boutique active est necessaire.', 403);
+    return fail('Une boutique active est necessaire.', 403, 'VENDOR_REQUIRED');
   }
 
   const product = parsed.data;
@@ -179,9 +107,9 @@ export async function POST(request: Request) {
 
   if (error) {
     if (error.code === '23505') {
-      return fail('CONFLICT', 'Ce code produit est deja utilise.', 409);
+      return fail('Ce code produit est deja utilise.', 409, 'CONFLICT');
     }
-    return fail('INTERNAL', 'Impossible de creer le produit.', 500);
+    return fail('Impossible de creer le produit.', 500, 'INTERNAL');
   }
 
   const output = z.object({
@@ -198,7 +126,7 @@ export async function POST(request: Request) {
   }).safeParse(data);
 
   if (!output.success) {
-    return fail('INTERNAL', 'Le produit a ete enregistre, mais sa reponse est invalide.', 500);
+    return fail('Le produit a ete enregistre, mais sa reponse est invalide.', 500, 'INTERNAL');
   }
 
   return reply({ data: output.data }, 201);
@@ -216,7 +144,7 @@ export async function GET(request: Request) {
     .limit(100);
 
   if (error) {
-    return fail('INTERNAL', 'Impossible de charger les produits.', 500);
+    return fail('Impossible de charger les produits.', 500, 'INTERNAL');
   }
 
   return reply({ data }, 200);
