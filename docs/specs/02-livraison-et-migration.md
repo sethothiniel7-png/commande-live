@@ -12,11 +12,17 @@ Document de travail. Le nouveau parcours n'est pas encore implémenté ni prêt 
 - Si elle ne peut pas utiliser le lien, la vendeuse l'appelle au numéro de la commande. Si la cliente confirme la remise, la vendeuse l'enregistre. L'application précise : « Livraison confirmée manuellement par la vendeuse, après appel », avec date et heure.
 - Si la cliente est injoignable ou conteste la remise, celle-ci reste en attente de vérification. Une déclaration manuelle ne doit pas être présentée comme un clic de la cliente.
 
+## Acompte par commande
+
+La vendeuse choisit l'acompte au cas par cas pour chaque commande ; il n'y a aucune règle du tiers. Le montant peut être ajusté avant confirmation de sa réception. Si la cliente a déjà envoyé de l'argent, ne pas modifier silencieusement l'accord : la vendeuse doit vérifier la situation et informer la cliente. Après confirmation, toute correction doit être explicite et conservée dans l'historique ; son parcours exact reste à définir.
+
+Le montant convenu et le montant effectivement reçu sont deux informations distinctes. La fonction actuelle `place_order` additionne les acomptes des produits : elle ne permet pas ce choix au cas par cas et doit être revue. Un acompte entièrement payé ne doit pas produire un deuxième paiement du solde.
+
 ## Sécurité et limites
 
 Le lien atteste seulement qu'une personne en possession du lien a confirmé ; il peut être partagé ou envoyé au mauvais numéro. La confirmation Wave est une déclaration manuelle de la vendeuse, pas une preuve automatique fournie par Wave. Les clés privilégiées ne doivent jamais être exposées au navigateur.
 
-Le lien doit utiliser un jeton aléatoire suffisamment long, lié à une seule commande, protégé en stockage et dans les journaux, avec expiration, révocation et utilisation unique. L'ouverture ou l'aperçu du lien ne doit rien modifier : seule une action explicite validée par le serveur peut confirmer la remise. La durée et le renouvellement restent à préciser.
+Le lien doit utiliser un jeton aléatoire suffisamment long, lié à une seule commande, protégé en stockage et dans les journaux, avec expiration, révocation et utilisation unique. L'ouverture ou l'aperçu du lien ne doit rien modifier : seule une action explicite validée par le serveur peut confirmer la remise. Le lien expire 24 heures après sa création. La vendeuse peut en demander un nouveau si nécessaire ; l'ancien doit alors être révoqué. La procédure de renouvellement reste à concevoir et à tester.
 
 ## État du schéma actuel
 

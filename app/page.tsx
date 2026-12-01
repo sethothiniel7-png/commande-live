@@ -43,7 +43,7 @@ export default function LandingPage() {
           LiveCart <span className="gradient-text">Express</span>
         </h1>
         <p className="text-sm text-gray-400 text-center mt-2.5 mb-8 animate-fade-in-up stagger-2 max-w-xs">
-          Réservez en direct, payez l'acompte, recevez votre commande à Abidjan.
+          Réservez en direct, payez l&apos;acompte, recevez votre commande à Abidjan.
         </p>
 
         {/* Live stats bar */}
@@ -121,7 +121,7 @@ export default function LandingPage() {
       </div>
 
       <footer className="relative text-center pb-6 text-[11px] text-gray-600 z-10">
-        LiveCart Express — Abidjan, Côte d'Ivoire
+        LiveCart Express — Abidjan, Côte d&apos;Ivoire
       </footer>
     </div>
   );

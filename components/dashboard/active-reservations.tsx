@@ -1,5 +1,7 @@
 'use client';
 
+import { useEffect, useState } from 'react';
+
 import { Clock, MapPin, Phone, Package, CheckCircle2, XCircle, AlertTriangle } from 'lucide-react';
 import type { Reservation } from '@/lib/types';
 import { formatFCFA, formatPhone, formatCountdown, formatRelativeTime } from '@/lib/format';
@@ -43,26 +45,27 @@ const statusConfig = {
   },
 };
 
-function CountdownBadge({ expiresAt }: { expiresAt: string }) {
+function CountdownBadge({ expiresAt, now }: { expiresAt: string; now: number | null }) {
   const expires = new Date(expiresAt).getTime();
-  const now = Date.now();
-  const secondsLeft = Math.max(0, Math.floor((expires - now) / 1000));
-  const isUrgent = secondsLeft <= 120;
+  const secondsLeft = now !== null && Number.isFinite(expires)
+    ? Math.max(0, Math.floor((expires - now) / 1000))
+    : null;
+  const isUrgent = secondsLeft !== null && secondsLeft <= 120;
 
   return (
     <span
       className={cn(
         'text-xs font-mono font-bold tabular-nums px-2 py-0.5 rounded',
         isUrgent ? 'text-rose-400 bg-rose-500/10' : 'text-amber-400 bg-amber-500/10',
-        secondsLeft <= 60 && isUrgent && 'animate-pulse',
+        secondsLeft !== null && secondsLeft <= 60 && isUrgent && 'animate-pulse',
       )}
     >
-      {formatCountdown(secondsLeft)}
+      {secondsLeft === null ? '--:--' : formatCountdown(secondsLeft)}
     </span>
   );
 }
 
-function ReservationCard({ reservation }: { reservation: Reservation }) {
+function ReservationCard({ reservation, now }: { reservation: Reservation; now: number | null }) {
   const config = statusConfig[reservation.status];
   const StatusIcon = config.icon;
   const isActive = reservation.status === 'pending' || reservation.status === 'confirmed';
@@ -110,7 +113,7 @@ function ReservationCard({ reservation }: { reservation: Reservation }) {
         <span className="text-sm font-bold text-white">{formatFCFA(reservation.price)}</span>
         <div className="flex items-center gap-2">
           <span className="text-[11px] text-gray-400">Acompte {formatFCFA(reservation.deposit)}</span>
-          {reservation.status === 'pending' && <CountdownBadge expiresAt={reservation.expires_at} />}
+          {reservation.status === 'pending' && <CountdownBadge expiresAt={reservation.expires_at} now={now} />}
         </div>
       </div>
     </div>
@@ -118,6 +121,12 @@ function ReservationCard({ reservation }: { reservation: Reservation }) {
 }
 
 export function ActiveReservations({ reservations, isLoading }: ActiveReservationsProps) {
+  const [now, setNow] = useState<number | null>(null);
+
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(interval);
+  }, []);
   if (isLoading) {
     return (
       <div className="space-y-2">
@@ -141,7 +150,7 @@ export function ActiveReservations({ reservations, isLoading }: ActiveReservatio
   return (
     <div className="space-y-2.5">
       {reservations.map((r) => (
-        <ReservationCard key={r.id} reservation={r} />
+        <ReservationCard key={r.id} reservation={r} now={now} />
       ))}
     </div>
   );
