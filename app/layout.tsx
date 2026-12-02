@@ -1,12 +1,17 @@
 import './globals.css';
-import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
+import type { Metadata, Viewport } from 'next';
+import { Inter, Space_Grotesk } from 'next/font/google';
 
-const inter = Inter({ subsets: ['latin'] });
+const inter = Inter({ subsets: ['latin'], variable: '--font-sans' });
+const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], variable: '--font-display' });
 
 export const metadata: Metadata = {
   title: 'LiveShop',
-  description: 'Boutique en ligne et suivi des ventes en live pour les vendeuses.',
+  description: 'Les commandes de vos lives, notées et suivies jusqu’à la livraison.',
+};
+
+export const viewport: Viewport = {
+  themeColor: '#17141C',
 };
 
 export default function RootLayout({
@@ -15,8 +20,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="fr">
-      <body className={inter.className}>{children}</body>
+    <html lang="fr" className={`${inter.variable} ${spaceGrotesk.variable}`}>
+      <body className="bg-ls-bg font-sans text-ls-ink antialiased">{children}</body>
     </html>
   );
 }

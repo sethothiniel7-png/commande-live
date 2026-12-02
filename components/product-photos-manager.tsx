@@ -133,7 +133,7 @@ export default function ProductPhotosManager({
   }
 
   return (
-    <div className="mt-4 border-t border-white/10 pt-3">
+    <div className="mt-3">
       <button
         type="button"
         disabled={uploading}
@@ -143,34 +143,34 @@ export default function ProductPhotosManager({
           if (!open) setLoading(true);
           setOpen(!open);
         }}
-        className="text-sm font-medium text-rose-300 hover:text-rose-200 disabled:opacity-50"
+        className="ls-btn-outline w-full"
       >
-        {open ? 'Fermer les photos' : 'Gérer les photos'}
+        {open ? 'Fermer les photos' : 'Photos du produit'}
       </button>
 
       {open && (
         <div className="mt-3 space-y-3">
-          <p className="text-xs leading-5 text-gray-400">
+          <p className="text-xs leading-5 text-ls-muted">
             Jusqu’à 10 photos réelles. JPEG, PNG ou WebP ; 5 Mo maximum par photo.
             La suppression sera ajoutée plus tard.
           </p>
 
           {error && (
-            <p role="alert" className="rounded-lg bg-rose-500/10 p-2 text-sm text-rose-200">
+            <p role="alert" className="ls-alert">
               {error}
             </p>
           )}
 
           {notice && (
-            <p role="status" className="rounded-lg bg-emerald-500/10 p-2 text-sm text-emerald-200">
+            <p role="status" className="ls-success">
               {notice}
             </p>
           )}
 
-          {loading && <p className="text-xs text-gray-400">Chargement des photos…</p>}
+          {loading && <p className="text-xs text-ls-muted">Chargement des photos…</p>}
 
           {loaded && photos.length === 0 && !loading && (
-            <p className="text-sm text-gray-400">Aucune photo enregistrée.</p>
+            <p className="text-sm text-ls-muted">Aucune photo enregistrée.</p>
           )}
 
           {loaded && photos.length > 0 && (
@@ -187,7 +187,7 @@ export default function ProductPhotosManager({
           )}
 
           <div>
-            <label htmlFor={`photos-${productId}`} className="block text-sm text-gray-300">
+            <label htmlFor={`photos-${productId}`} className="ls-label">
               Choisir des photos
             </label>
             <input
@@ -198,7 +198,7 @@ export default function ProductPhotosManager({
               multiple
               disabled={!loaded || uploading}
               onChange={(event) => setFiles(Array.from(event.target.files ?? []))}
-              className="mt-2 block w-full text-xs text-gray-300 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-white"
+              className="mt-2 block w-full text-sm text-ls-soft file:mr-3 file:h-11 file:rounded-xl file:border-0 file:bg-ls-chip file:px-3.5 file:font-semibold file:text-ls-ink"
             />
           </div>
 
@@ -207,7 +207,7 @@ export default function ProductPhotosManager({
               type="button"
               disabled={!loaded || uploading || files.length === 0}
               onClick={() => void uploadPhotos()}
-              className="rounded-lg bg-rose-500 px-3 py-2 text-sm font-semibold text-white hover:bg-rose-400 disabled:opacity-50"
+              className="ls-btn-coral h-12 text-[15px]"
             >
               {uploading ? 'Envoi en cours…' : `Ajouter ${files.length} photo(s)`}
             </button>
@@ -219,7 +219,7 @@ export default function ProductPhotosManager({
                 setLoading(true);
                 void loadPhotos();
               }}
-              className="px-2 py-2 text-sm text-gray-300 underline disabled:opacity-50"
+              className="min-h-11 px-2 text-sm font-semibold text-ls-muted underline disabled:opacity-50"
             >
               Actualiser
             </button>

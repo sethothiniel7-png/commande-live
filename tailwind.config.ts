@@ -61,8 +61,49 @@ const config: Config = {
           '4': 'hsl(var(--chart-4))',
           '5': 'hsl(var(--chart-5))',
         },
+        // Couleurs de la maquette LiveShop (prefixe ls-).
+        ls: {
+          bg: '#F6F4F1',
+          ink: '#17141C',
+          night: '#2A2530',
+          muted: '#6B6573',
+          soft: '#4A4452',
+          line: '#ECE7E1',
+          field: '#E2DCE5',
+          chip: '#EAE6E0',
+          coral: '#D61F45',
+          'coral-dark': '#B0173A',
+          'coral-soft': '#FFF7F8',
+          green: '#0B7A50',
+          'green-bg': '#E3F4EC',
+          'green-fg': '#0B5C3D',
+          orange: '#9A4A00',
+          'orange-bg': '#FFF0E0',
+          'orange-fg': '#7A3B00',
+          blue: '#1E50C8',
+          'blue-bg': '#E6EEFF',
+          violet: '#6A2FC0',
+          'violet-bg': '#F0E8FF',
+        },
+      },
+      fontFamily: {
+        sans: ['var(--font-sans)', 'system-ui', 'sans-serif'],
+        display: ['var(--font-display)', 'var(--font-sans)', 'sans-serif'],
       },
       keyframes: {
+        'ls-up': {
+          from: { transform: 'translateY(40px)', opacity: '0' },
+          to: { transform: 'translateY(0)', opacity: '1' },
+        },
+        'ls-drop': {
+          from: { transform: 'translateY(-16px)', opacity: '0' },
+          to: { transform: 'translateY(0)', opacity: '1' },
+        },
+        'ls-pulse': {
+          '0%': { boxShadow: '0 0 0 0 rgba(214,31,69,.6)' },
+          '70%': { boxShadow: '0 0 0 8px rgba(214,31,69,0)' },
+          '100%': { boxShadow: '0 0 0 0 rgba(214,31,69,0)' },
+        },
         'accordion-down': {
           from: {
             height: '0',
@@ -83,6 +124,9 @@ const config: Config = {
       animation: {
         'accordion-down': 'accordion-down 0.2s ease-out',
         'accordion-up': 'accordion-up 0.2s ease-out',
+        'ls-up': 'ls-up 0.25s ease-out',
+        'ls-drop': 'ls-drop 0.25s ease-out',
+        'ls-pulse': 'ls-pulse 1.6s infinite',
       },
     },
   },

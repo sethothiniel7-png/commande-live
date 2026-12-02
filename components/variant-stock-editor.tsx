@@ -97,7 +97,7 @@ export default function VariantStockEditor({
 
   return (
     <form onSubmit={save} className="mt-3 space-y-2">
-      <label className="block text-xs text-gray-300">
+      <label className="block text-[13px] font-semibold text-ls-ink">
         Nouveau stock
         <input
           type="number"
@@ -109,17 +109,17 @@ export default function VariantStockEditor({
           value={value}
           onChange={(event) => setValue(event.target.value)}
           disabled={saving || needsRefresh}
-          className="mt-1 w-full rounded-lg border border-white/15 bg-[#101119] px-3 py-2 text-sm text-white outline-none focus:border-rose-400 disabled:opacity-50"
+          className="ls-field mt-1 h-12 text-base disabled:opacity-50"
         />
       </label>
 
-      {error && <p role="alert" className="text-xs text-rose-200">{error}</p>}
+      {error && <p role="alert" className="text-xs font-medium text-ls-coral-dark">{error}</p>}
 
       <div className="flex flex-wrap gap-3">
         <button
           type="submit"
           disabled={saving || needsRefresh}
-          className="rounded-lg bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/15 disabled:opacity-50"
+          className="h-11 rounded-xl bg-ls-ink px-3.5 text-sm font-semibold text-white disabled:opacity-50"
         >
           {saving ? 'Enregistrement…' : 'Mettre à jour le stock'}
         </button>
@@ -128,7 +128,7 @@ export default function VariantStockEditor({
           <button
             type="button"
             onClick={onRefresh}
-            className="text-xs text-rose-300 underline"
+            className="min-h-11 text-sm font-semibold text-ls-coral underline"
           >
             Actualiser la liste
           </button>

@@ -149,10 +149,10 @@ export default function ProductVariantsManager({ productId }: { productId: strin
   }
 
   const inputClass =
-    'mt-1 w-full rounded-lg border border-white/15 bg-[#101119] px-3 py-2 text-sm text-white outline-none focus:border-rose-400';
+    'ls-field mt-1 h-12 text-base';
 
   return (
-    <div className="mt-4 border-t border-white/10 pt-3">
+    <div className="mt-3">
       <button
         type="button"
         disabled={saving}
@@ -162,49 +162,49 @@ export default function ProductVariantsManager({ productId }: { productId: strin
           if (!open) setLoading(true);
           setOpen(!open);
         }}
-        className="text-sm font-medium text-rose-300 hover:text-rose-200 disabled:opacity-50"
+        className="ls-btn-outline w-full"
       >
-        {open ? 'Fermer les variantes' : 'Gérer les variantes'}
+        {open ? 'Fermer les tailles et modèles' : 'Tailles et modèles (stock)'}
       </button>
 
       {open && (
         <div className="mt-3 space-y-4">
-          <p className="text-xs leading-5 text-gray-400">
+          <p className="text-xs leading-5 text-ls-muted">
             Chaque combinaison a son propre stock et utilise le prix du produit.
             Les noms et valeurs sont enregistrés en minuscules.
           </p>
 
-          <p className="rounded-lg bg-amber-500/10 p-3 text-xs leading-5 text-amber-200">
-            Le stock peut etre modifie. La suppression et la modification des options ne sont pas encore disponibles.
+          <p className="rounded-[14px] bg-ls-orange-bg p-3 text-xs leading-5 text-ls-orange-fg">
+            Le stock peut être modifié. La suppression et la modification des options ne sont pas encore disponibles.
             Vérifie les informations avant d’enregistrer une variante.
           </p>
 
           {error && (
-            <p role="alert" className="rounded-lg bg-rose-500/10 p-2 text-sm text-rose-200">
+            <p role="alert" className="ls-alert">
               {error}
             </p>
           )}
 
           {notice && (
-            <p role="status" className="rounded-lg bg-emerald-500/10 p-2 text-sm text-emerald-200">
+            <p role="status" className="ls-success">
               {notice}
             </p>
           )}
 
-          {loading && <p className="text-xs text-gray-400">Chargement…</p>}
+          {loading && <p className="text-xs text-ls-muted">Chargement…</p>}
 
           {loaded && variants.length === 0 && !loading && (
-            <p className="text-sm text-gray-400">Aucune variante enregistrée.</p>
+            <p className="text-sm text-ls-muted">Aucune variante enregistrée.</p>
           )}
 
           {loaded && variants.length > 0 && (
             <ul className="space-y-2">
               {variants.map((variant) => (
-                <li key={variant.id} className="rounded-lg bg-white/5 p-3 text-sm">
-                  <p className="break-words text-gray-200">
+                <li key={variant.id} className="rounded-[14px] bg-ls-bg p-3 text-sm">
+                  <p className="break-words font-semibold text-ls-ink">
                     {describeOptions(variant.option_values)}
                   </p>
-                  <p className="mt-1 text-xs text-gray-400">Stock : {variant.stock}</p>
+                  <p className="mt-1 text-xs text-ls-muted">Stock : {variant.stock}</p>
                   <VariantStockEditor
                     key={`${variant.stock_version}:${refreshGeneration}`}
                     productId={productId}
@@ -237,7 +237,7 @@ export default function ProductVariantsManager({ productId }: { productId: strin
                 setError('');
                 void loadVariants(nextCursor, true);
               }}
-              className="text-sm text-rose-300 underline disabled:opacity-50"
+              className="min-h-11 text-sm font-semibold text-ls-coral underline disabled:opacity-50"
             >
               Charger les variantes suivantes
             </button>
@@ -250,21 +250,21 @@ export default function ProductVariantsManager({ productId }: { productId: strin
               setError('');
               void loadVariants(null, false);
             }}
-            className="block text-sm text-gray-300 underline disabled:opacity-50"
+            className="block min-h-11 text-sm font-semibold text-ls-muted underline disabled:opacity-50"
           >
             Actualiser la liste
           </button>
 
-          <form onSubmit={saveVariant} className="space-y-3 rounded-xl border border-white/10 p-3">
+          <form onSubmit={saveVariant} className="space-y-3 rounded-[18px] border border-ls-line p-3.5">
             <h3 className="text-sm font-semibold">Ajouter une combinaison</h3>
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-ls-muted">
               Renseigne de une à trois options pour cette variante.
             </p>
 
             {options.map((option, index) => (
-              <div key={index} className="rounded-lg bg-white/[0.03] p-3">
+              <div key={index} className="rounded-[14px] bg-ls-bg p-3">
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="text-xs text-gray-300">
+                  <label className="text-[13px] font-semibold text-ls-ink">
                     Nom de l’option
                     <input
                       className={inputClass}
@@ -274,7 +274,7 @@ export default function ProductVariantsManager({ productId }: { productId: strin
                       onChange={(event) => updateOption(index, 'name', event.target.value)}
                     />
                   </label>
-                  <label className="text-xs text-gray-300">
+                  <label className="text-[13px] font-semibold text-ls-ink">
                     Valeur
                     <input
                       className={inputClass}
@@ -290,7 +290,7 @@ export default function ProductVariantsManager({ productId }: { productId: strin
                   <button
                     type="button"
                     onClick={() => setOptions((current) => current.filter((_, i) => i !== index))}
-                    className="mt-2 text-xs text-gray-400 underline"
+                    className="mt-2 min-h-11 text-xs font-semibold text-ls-muted underline"
                   >
                     Retirer cette option
                   </button>
@@ -302,13 +302,13 @@ export default function ProductVariantsManager({ productId }: { productId: strin
               <button
                 type="button"
                 onClick={() => setOptions((current) => [...current, { name: '', value: '' }])}
-                className="text-sm text-rose-300 underline"
+                className="min-h-11 text-sm font-semibold text-ls-coral underline"
               >
                 Ajouter une option
               </button>
             )}
 
-            <label className="block text-xs text-gray-300">
+            <label className="block text-[13px] font-semibold text-ls-ink">
               Stock de cette combinaison
               <input
                 className={inputClass}
@@ -322,7 +322,7 @@ export default function ProductVariantsManager({ productId }: { productId: strin
             <button
               type="submit"
               disabled={!loaded || loading || saving}
-              className="rounded-lg bg-rose-500 px-3 py-2 text-sm font-semibold text-white hover:bg-rose-400 disabled:opacity-50"
+              className="ls-btn-coral h-12 text-[15px]"
             >
               {saving ? 'Enregistrement…' : 'Enregistrer la variante'}
             </button>

@@ -183,6 +183,49 @@ from (values
     and has_table_privilege('service_role', to_regclass('public.order_items'), 'SELECT')
     and has_table_privilege('service_role', to_regclass('public.order_events'), 'SELECT')),
 
+  -- ===== 20261202120000_cycle_commande.sql =====
+  (110, '1202', 'Les 12 fonctions du cycle de commande existent',
+    to_regprocedure('public.confirm_payment(uuid,uuid,public.payment_kind,integer,public.balance_method,text)') is not null
+    and to_regprocedure('public.add_courier(uuid,text,text)') is not null
+    and to_regprocedure('public.ship_order(uuid,uuid,uuid)') is not null
+    and to_regprocedure('public.renew_delivery_link(uuid,uuid)') is not null
+    and to_regprocedure('public.latest_delivery_link(uuid,uuid)') is not null
+    and to_regprocedure('public.get_receipt_link(text)') is not null
+    and to_regprocedure('public.confirm_receipt(text)') is not null
+    and to_regprocedure('public.report_receipt_problem(text,text)') is not null
+    and to_regprocedure('public.confirm_receipt_by_call(uuid,uuid)') is not null
+    and to_regprocedure('public.cancel_order(uuid,uuid,text)') is not null
+    and to_regprocedure('public.start_live(uuid)') is not null
+    and to_regprocedure('public.end_live(uuid)') is not null),
+
+  (111, '1202', 'Fonctions du cycle : SECURITY DEFINER et search_path vide',
+    (select count(*) = 12 from pg_proc p
+     where p.pronamespace = 'public'::regnamespace
+       and p.proname in ('confirm_payment','add_courier','ship_order','renew_delivery_link','latest_delivery_link',
+                         'get_receipt_link','confirm_receipt','report_receipt_problem','confirm_receipt_by_call',
+                         'cancel_order','start_live','end_live')
+       and p.prosecdef and p.proconfig @> array['search_path=""']::text[])),
+
+  (112, '1202', 'Fonctions du cycle : ni anon ni authenticated ne peuvent les executer',
+    not exists (select 1 from pg_proc p
+     where p.pronamespace = 'public'::regnamespace
+       and p.proname in ('confirm_payment','add_courier','ship_order','renew_delivery_link','latest_delivery_link',
+                         'get_receipt_link','confirm_receipt','report_receipt_problem','confirm_receipt_by_call',
+                         'cancel_order','start_live','end_live')
+       and (has_function_privilege('anon', p.oid, 'EXECUTE')
+            or has_function_privilege('authenticated', p.oid, 'EXECUTE')
+            or not has_function_privilege('service_role', p.oid, 'EXECUTE')))),
+
+  (113, '1202', 'Le serveur lit payments, couriers, live_sessions (lecture seule utile)',
+    has_table_privilege('service_role', to_regclass('public.payments'), 'SELECT')
+    and has_table_privilege('service_role', to_regclass('public.couriers'), 'SELECT')
+    and has_table_privilege('service_role', to_regclass('public.live_sessions'), 'SELECT')),
+
+  (114, '1202', 'Liens de reception toujours inaccessibles en direct (seulement via fonctions)',
+    not (has_table_privilege('service_role', to_regclass('public.delivery_confirmation_links'), 'SELECT')
+      or has_table_privilege('anon', to_regclass('public.delivery_confirmation_links'), 'SELECT')
+      or has_table_privilege('authenticated', to_regclass('public.delivery_confirmation_links'), 'SELECT'))),
+
   -- ===== scripts/create-product-photo-bucket.cjs =====
   (90, 'storage', 'Bucket product-photos existe et est prive',
     exists (select 1 from storage.buckets
