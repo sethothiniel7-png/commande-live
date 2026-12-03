@@ -39,6 +39,15 @@ export function formatRelativeTime(dateString: string): string {
   });
 }
 
+// Vrai si la date tombe aujourd'hui (heure locale du telephone).
+export function isToday(dateString: string): boolean {
+  const date = new Date(dateString);
+  const now = new Date();
+  return date.getFullYear() === now.getFullYear()
+    && date.getMonth() === now.getMonth()
+    && date.getDate() === now.getDate();
+}
+
 export function formatCountdown(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;

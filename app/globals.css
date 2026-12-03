@@ -67,6 +67,28 @@
   }
 }
 
+/* ===== Composants LiveShop (maquette) ===== */
+@layer components {
+  .ls-btn {
+    @apply inline-flex h-14 items-center justify-center gap-2.5 rounded-2xl px-5 text-base font-bold transition-opacity disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .ls-btn-coral { @apply ls-btn bg-ls-coral text-white; }
+  .ls-btn-dark { @apply ls-btn bg-ls-ink text-white; }
+  .ls-btn-green { @apply ls-btn bg-ls-green text-white; }
+  .ls-btn-outline { @apply ls-btn h-12 border border-ls-field bg-white text-[15px] font-semibold text-ls-ink; }
+  .ls-card { @apply rounded-[20px] border border-ls-line bg-white; }
+  .ls-label { @apply mb-1.5 block text-[13px] font-semibold text-ls-ink; }
+  .ls-field {
+    @apply h-[52px] w-full rounded-[14px] border border-ls-field bg-white px-3.5 text-base text-ls-ink outline-none placeholder:text-[#8A8492] focus:border-ls-coral focus:ring-2 focus:ring-ls-coral/20 disabled:opacity-60;
+  }
+  .ls-hint { @apply mt-1.5 block text-xs text-ls-muted; }
+  .ls-alert { @apply rounded-[14px] bg-ls-coral-soft p-3 text-sm font-medium text-ls-coral-dark; }
+  .ls-success { @apply rounded-[14px] bg-ls-green-bg p-3 text-sm font-medium text-ls-green-fg; }
+  .ls-icon-btn {
+    @apply flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#E6E1DB] bg-white text-ls-ink;
+  }
+}
+
 /* ===== Keyframe Animations ===== */
 
 @keyframes fade-in-up {
@@ -268,11 +290,11 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255,255,255,0.1);
+  background: rgba(23,20,28,0.15);
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255,255,255,0.2);
+  background: rgba(23,20,28,0.3);
 }
 
 /* Hide scrollbar for horizontal scrollers */

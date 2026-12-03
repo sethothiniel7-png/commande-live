@@ -1,0 +1,13 @@
+# Fins de ligne : toujours LF dans le depot, quel que soit l'OS.
+# Evite les faux fichiers "modifies" sous Windows (CRLF/LF).
+* text=auto eol=lf
+
+# Fichiers binaires : jamais convertis.
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.webp binary
+*.gif  binary
+*.ico  binary
+*.woff binary
+*.woff2 binary
