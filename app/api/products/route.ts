@@ -136,9 +136,11 @@ export async function GET(request: Request) {
   const auth = await authenticate(request);
   if (!auth.ok) return auth.response;
 
+  // product_images(product_id) : sert seulement a savoir si le produit
+  // a au moins une photo (10 photos maximum par produit).
   const { data, error } = await auth.admin
     .from('products')
-    .select('id, code, name, price_fcfa, stock, category, is_active')
+    .select('id, code, name, price_fcfa, stock, category, is_active, published_at, product_images(product_id)')
     .eq('vendor_id', auth.userId)
     .order('created_at', { ascending: false })
     .limit(100);
@@ -147,5 +149,26 @@ export async function GET(request: Request) {
     return fail('Impossible de charger les produits.', 500, 'INTERNAL');
   }
 
-  return reply({ data }, 200);
+  const rows = z.array(z.object({
+    id: z.string().uuid(),
+    code: z.string(),
+    name: z.string(),
+    price_fcfa: z.number().int(),
+    stock: z.number().int(),
+    category: z.string(),
+    is_active: z.boolean(),
+    published_at: z.string().nullable(),
+    product_images: z.array(z.object({ product_id: z.string().uuid() })),
+  })).safeParse(data);
+
+  if (!rows.success) {
+    return fail('Impossible de charger les produits.', 500, 'INTERNAL');
+  }
+
+  return reply({
+    data: rows.data.map(({ product_images: photos, ...product }) => ({
+      ...product,
+      has_photo: photos.length > 0,
+    })),
+  }, 200);
 }

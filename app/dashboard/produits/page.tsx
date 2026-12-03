@@ -18,6 +18,8 @@ type Product = {
   stock: number;
   category: string;
   is_active: boolean;
+  published_at: string | null;
+  has_photo: boolean;
 };
 
 type Form = {
@@ -73,6 +75,8 @@ function Catalogue({ token }: { token: string }) {
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
   const [notice, setNotice] = useState('');
+  const [publishingId, setPublishingId] = useState<string | null>(null);
+  const [publishError, setPublishError] = useState<{ id: string; message: string } | null>(null);
 
   // Aucun setState avant le premier await : lancee par un effet au montage.
   const fetchProducts = useCallback(async () => {
@@ -155,6 +159,51 @@ function Catalogue({ token }: { token: string }) {
       setFormError(`${message} Vérifie la liste avant de réessayer : l’enregistrement a pu réussir.`);
     } finally {
       setSaving(false);
+    }
+  }
+
+  // Publier ou retirer de la boutique publique. L'ecran n'affiche le
+  // nouvel etat qu'apres la reponse du serveur.
+  async function togglePublication(product: Product) {
+    if (publishingId) return;
+    const visible = product.published_at === null;
+
+    setPublishingId(product.id);
+    setPublishError(null);
+
+    try {
+      const fresh = await getFreshToken();
+      if (!fresh) throw new Error('Reconnecte-toi avant de continuer.');
+
+      const response = await fetch(`/api/products/${encodeURIComponent(product.id)}/publication`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${fresh}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ visible }),
+      });
+
+      const result = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(typeof result?.error?.message === 'string'
+          ? result.error.message
+          : 'Changement impossible. Actualise la liste.');
+      }
+
+      const data = result?.data;
+      if (typeof data?.isActive !== 'boolean'
+          || (data.publishedAt !== null && typeof data.publishedAt !== 'string')) {
+        throw new Error('Résultat incertain. Actualise la liste.');
+      }
+
+      setProducts((list) => list.map((item) => item.id === product.id
+        ? { ...item, is_active: data.isActive, published_at: data.publishedAt }
+        : item));
+    } catch (err) {
+      setPublishError({
+        id: product.id,
+        message: err instanceof Error ? err.message : 'Erreur de connexion. Actualise la liste.',
+      });
+    } finally {
+      setPublishingId(null);
     }
   }
 
@@ -284,9 +333,18 @@ function Catalogue({ token }: { token: string }) {
 
         {shown.map((product) => {
           const open = openId === product.id;
+          const visible = product.published_at !== null;
+          const busy = publishingId === product.id;
+          const switchId = `visible-${product.id}`;
           return (
             <article key={product.id} className="ls-card overflow-hidden">
-              <button type="button" onClick={() => setOpenId(open ? null : product.id)} aria-expanded={open}
+              <button type="button" aria-expanded={open}
+                onClick={() => {
+                  // En refermant une fiche, on relit la liste : une photo
+                  // ajoutee rend l'interrupteur utilisable.
+                  if (openId) void fetchProducts();
+                  setOpenId(open ? null : product.id);
+                }}
                 className="flex w-full items-center gap-3 p-3 text-left">
                 <span style={{ background: tintFor(product.code) }}
                   className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl px-1 text-center font-display text-xs font-bold">
@@ -299,11 +357,34 @@ function Catalogue({ token }: { token: string }) {
                     {categoryLabels[product.category] ?? product.category} · stock sans taille : {product.stock}
                   </span>
                 </span>
-                <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${product.is_active
+                <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${visible
                   ? 'bg-ls-green-bg text-ls-green-fg' : 'bg-ls-chip text-ls-soft'}`}>
-                  {product.is_active ? 'Actif' : 'Brouillon'}
+                  {visible ? 'En ligne' : product.is_active ? 'Masqué' : 'Brouillon'}
                 </span>
               </button>
+              <div className="border-t border-ls-line px-3.5 py-2">
+                <div className="flex min-h-11 items-center justify-between gap-3">
+                  <label htmlFor={switchId} className={`text-sm font-semibold ${product.has_photo || visible ? '' : 'text-ls-muted'}`}>
+                    Visible dans ma boutique
+                  </label>
+                  <button id={switchId} type="button" role="switch" aria-checked={visible}
+                    aria-describedby={!product.has_photo && !visible ? `${switchId}-aide` : undefined}
+                    disabled={busy || (!product.has_photo && !visible)}
+                    onClick={() => void togglePublication(product)}
+                    className="flex h-11 w-14 shrink-0 items-center justify-center disabled:cursor-not-allowed disabled:opacity-50">
+                    <span className={`flex h-7 w-12 items-center rounded-full p-0.5 transition-colors ${visible ? 'bg-ls-green' : 'bg-ls-field'}`}>
+                      <span className={`h-6 w-6 rounded-full bg-white shadow transition-transform ${visible ? 'translate-x-5' : ''}`} />
+                    </span>
+                  </button>
+                </div>
+                {!product.has_photo && !visible && (
+                  <p id={`${switchId}-aide`} className="pb-1 text-xs text-ls-muted">Ajoute une photo pour le rendre visible</p>
+                )}
+                {busy && <p role="status" className="pb-1 text-xs text-ls-muted">Enregistrement…</p>}
+                {publishError?.id === product.id && (
+                  <p role="alert" className="ls-alert mb-1 mt-1">{publishError.message}</p>
+                )}
+              </div>
               {open && (
                 <div className="border-t border-ls-line px-3.5 pb-3.5">
                   <ProductPhotosManager productId={product.id} productName={product.name} />
